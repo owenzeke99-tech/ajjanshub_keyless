@@ -1,0 +1,496 @@
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+-- Cấu hình (giữ kín định dạng trong code, không hiển thị lên UI)
+local KEY_PREFIX = "AjjansHub"
+local KEY_SUFFIX = "heo"
+local GET_KEY_LINK = "https://link4m.net/5tCOhp"
+local LOADER_URL = "https://api.luarmor.net/files/v4/loaders/359e97f8618e9008afe5f496184ebb7c.lua"
+local KEY_TTL_SECONDS = 24 * 60 * 60
+local SAVE_FILE = "AjjansHub_key_cache.json"
+
+local function isValidKey(key)
+	if type(key) ~= "string" then
+		return false
+	end
+	key = key:match("^%s*(.-)%s*$")
+	if #key < (#KEY_PREFIX + #KEY_SUFFIX + 1) then
+		return false
+	end
+	if key:sub(1, #KEY_PREFIX) ~= KEY_PREFIX then
+		return false
+	end
+	if key:sub(-#KEY_SUFFIX) ~= KEY_SUFFIX then
+		return false
+	end
+	return true
+end
+
+local function canUseFileApi()
+	return typeof(isfile) == "function"
+		and typeof(readfile) == "function"
+		and typeof(writefile) == "function"
+end
+
+local function loadSavedKey()
+	if not canUseFileApi() then
+		return nil
+	end
+	local ok, raw = pcall(function()
+		if isfile(SAVE_FILE) then
+			return readfile(SAVE_FILE)
+		end
+		return nil
+	end)
+	if not ok or type(raw) ~= "string" then
+		return nil
+	end
+
+	local savedKey = raw:match('"key"%s*:%s*"([^"]*)"')
+	local savedTime = tonumber(raw:match('"timestamp"%s*:%s*(%d+)'))
+	if not savedKey or not savedTime then
+		return nil
+	end
+	if (os.time() - savedTime) >= KEY_TTL_SECONDS then
+		return nil
+	end
+	if not isValidKey(savedKey) then
+		return nil
+	end
+	return savedKey
+end
+
+local function saveVerifiedKey(key)
+	if not canUseFileApi() then
+		return
+	end
+	pcall(function()
+		local payload = string.format('{"key":"%s","timestamp":%d}', key, os.time())
+		writefile(SAVE_FILE, payload)
+	end)
+end
+
+local function runMainScript()
+	local ok, err = pcall(function()
+		loadstring(game:HttpGet(LOADER_URL))()
+	end)
+	if not ok then
+		warn("Lỗi khi tải script chính:", err)
+	end
+end
+
+if playerGui:FindFirstChild("AjjansHubKeyGui") then
+	playerGui.AjjansHubKeyGui:Destroy()
+end
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "AjjansHubKeyGui"
+screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = true
+screenGui.Parent = playerGui
+
+-- Kích thước menu
+local OPEN_SIZE = UDim2.new(0, 468, 0, 274)
+local INIT_SIZE = UDim2.new(0, 428, 0, 246)
+local CLOSE_SIZE = UDim2.new(0, 416, 0, 232)
+
+-- Khung chính
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = OPEN_SIZE
+mainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
+mainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+mainFrame.BackgroundColor3 = Color3.fromRGB(11, 11, 14)
+mainFrame.BackgroundTransparency = 0.06
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Parent = screenGui
+
+Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 18)
+
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Thickness = 1.3
+mainStroke.Color = Color3.fromRGB(220, 38, 38)
+mainStroke.Transparency = 0.45
+mainStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+mainStroke.Parent = mainFrame
+
+local bgGrad = Instance.new("UIGradient")
+bgGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(24, 12, 15)),
+	ColorSequenceKeypoint.new(0.55, Color3.fromRGB(12, 12, 15)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(8, 8, 10))
+})
+bgGrad.Rotation = 145
+bgGrad.Parent = mainFrame
+
+-- Kéo thả khung mượt mà
+do
+	local dragging = false
+	local dragInput, dragStart, startPos
+
+	mainFrame.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = mainFrame.Position
+
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+
+	mainFrame.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			dragInput = input
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if input == dragInput and dragging then
+			local delta = input.Position - dragStart
+			mainFrame.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+end
+
+-- Tiêu đề căn giữa
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, -56, 0, 38)
+titleLabel.Position = UDim2.new(0, 28, 0, 22)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "Ajjans Hub"
+titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+titleLabel.Font = Enum.Font.GothamBlack
+titleLabel.TextSize = 27
+titleLabel.TextXAlignment = Enum.TextXAlignment.Center
+titleLabel.Parent = mainFrame
+
+local titleGrad = Instance.new("UIGradient")
+titleGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(248, 113, 113))
+})
+titleGrad.Rotation = 90
+titleGrad.Parent = titleLabel
+
+-- Phụ đề căn giữa
+local subLabel = Instance.new("TextLabel")
+subLabel.Size = UDim2.new(1, -56, 0, 20)
+subLabel.Position = UDim2.new(0, 28, 0, 58)
+subLabel.BackgroundTransparency = 1
+subLabel.Text = "Access verification"
+subLabel.TextColor3 = Color3.fromRGB(130, 125, 130)
+subLabel.Font = Enum.Font.GothamMedium
+subLabel.TextSize = 13
+subLabel.TextXAlignment = Enum.TextXAlignment.Center
+subLabel.Parent = mainFrame
+
+-- Nút đóng
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 32, 0, 32)
+closeBtn.Position = UDim2.new(1, -50, 0, 20)
+closeBtn.BackgroundColor3 = Color3.fromRGB(24, 20, 23)
+closeBtn.BackgroundTransparency = 0.2
+closeBtn.Text = "×"
+closeBtn.TextColor3 = Color3.fromRGB(190, 185, 190)
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 19
+closeBtn.AutoButtonColor = false
+closeBtn.Parent = mainFrame
+
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 9)
+
+closeBtn.MouseEnter:Connect(function()
+	TweenService:Create(closeBtn, TweenInfo.new(0.14), {
+		BackgroundColor3 = Color3.fromRGB(220, 38, 38),
+		BackgroundTransparency = 0,
+		TextColor3 = Color3.fromRGB(255, 255, 255)
+	}):Play()
+end)
+closeBtn.MouseLeave:Connect(function()
+	TweenService:Create(closeBtn, TweenInfo.new(0.14), {
+		BackgroundColor3 = Color3.fromRGB(24, 20, 23),
+		BackgroundTransparency = 0.2,
+		TextColor3 = Color3.fromRGB(190, 185, 190)
+	}):Play()
+end)
+closeBtn.MouseButton1Click:Connect(function()
+	screenGui:Destroy()
+end)
+
+-- Ô nhập (hiển thị rõ chữ, tự cuộn ngang khi key dài, không tràn viền)
+local inputBoxWrap = Instance.new("Frame")
+inputBoxWrap.Size = UDim2.new(1, -56, 0, 52)
+inputBoxWrap.Position = UDim2.new(0, 28, 0, 96)
+inputBoxWrap.BackgroundColor3 = Color3.fromRGB(18, 16, 20)
+inputBoxWrap.BorderSizePixel = 0
+inputBoxWrap.ClipsDescendants = true
+inputBoxWrap.Parent = mainFrame
+
+Instance.new("UICorner", inputBoxWrap).CornerRadius = UDim.new(0, 12)
+
+local inputStroke = Instance.new("UIStroke")
+inputStroke.Thickness = 1.15
+inputStroke.Color = Color3.fromRGB(58, 30, 34)
+inputStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+inputStroke.Parent = inputBoxWrap
+
+local textBox = Instance.new("TextBox")
+textBox.Size = UDim2.new(1, -28, 1, 0)
+textBox.Position = UDim2.new(0, 14, 0, 0)
+textBox.BackgroundTransparency = 1
+textBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+textBox.PlaceholderText = "Enter license key..."
+textBox.PlaceholderColor3 = Color3.fromRGB(105, 100, 108)
+textBox.Font = Enum.Font.GothamMedium
+textBox.TextSize = 15
+textBox.TextXAlignment = Enum.TextXAlignment.Left
+textBox.TextTruncate = Enum.TextTruncate.None
+textBox.ClearTextOnFocus = false
+textBox.ClipsDescendants = true
+textBox.Text = ""
+textBox.Parent = inputBoxWrap
+
+textBox.Focused:Connect(function()
+	TweenService:Create(inputStroke, TweenInfo.new(0.18), {
+		Color = Color3.fromRGB(239, 68, 68),
+		Thickness = 1.5
+	}):Play()
+end)
+
+textBox.FocusLost:Connect(function()
+	TweenService:Create(inputStroke, TweenInfo.new(0.18), {
+		Color = Color3.fromRGB(58, 30, 34),
+		Thickness = 1.15
+	}):Play()
+end)
+
+-- Pill thông báo hiện đại
+local toastFrame = Instance.new("Frame")
+toastFrame.Size = UDim2.new(1, -56, 0, 34)
+toastFrame.Position = UDim2.new(0, 28, 0, 160)
+toastFrame.BackgroundColor3 = Color3.fromRGB(20, 16, 20)
+toastFrame.BackgroundTransparency = 1
+toastFrame.BorderSizePixel = 0
+toastFrame.ClipsDescendants = true
+toastFrame.Parent = mainFrame
+
+Instance.new("UICorner", toastFrame).CornerRadius = UDim.new(0, 10)
+
+local toastStroke = Instance.new("UIStroke")
+toastStroke.Thickness = 1
+toastStroke.Color = Color3.fromRGB(239, 68, 68)
+toastStroke.Transparency = 1
+toastStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+toastStroke.Parent = toastFrame
+
+local toastBar = Instance.new("Frame")
+toastBar.Size = UDim2.new(0, 3, 0.65, 0)
+toastBar.Position = UDim2.new(0, 8, 0.175, 0)
+toastBar.BackgroundColor3 = Color3.fromRGB(239, 68, 68)
+toastBar.BackgroundTransparency = 1
+toastBar.BorderSizePixel = 0
+toastBar.Parent = toastFrame
+
+Instance.new("UICorner", toastBar).CornerRadius = UDim.new(1, 0)
+
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(1, -28, 1, 0)
+statusLabel.Position = UDim2.new(0, 18, 0, 0)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Text = ""
+statusLabel.TextTransparency = 1
+statusLabel.TextColor3 = Color3.fromRGB(248, 113, 113)
+statusLabel.Font = Enum.Font.GothamMedium
+statusLabel.TextSize = 12
+statusLabel.TextXAlignment = Enum.TextXAlignment.Center
+statusLabel.TextTruncate = Enum.TextTruncate.AtEnd
+statusLabel.Parent = toastFrame
+
+local toastToken = 0
+local function showToast(kind, message, duration)
+	toastToken += 1
+	local currentToken = toastToken
+
+	local accentColor, bgColor, textColor
+	if kind == "error" then
+		accentColor = Color3.fromRGB(239, 68, 68)
+		bgColor = Color3.fromRGB(34, 14, 18)
+		textColor = Color3.fromRGB(254, 202, 202)
+	elseif kind == "success" then
+		accentColor = Color3.fromRGB(34, 197, 94)
+		bgColor = Color3.fromRGB(14, 30, 22)
+		textColor = Color3.fromRGB(187, 247, 208)
+	else
+		accentColor = Color3.fromRGB(245, 158, 11)
+		bgColor = Color3.fromRGB(30, 24, 14)
+		textColor = Color3.fromRGB(253, 230, 138)
+	end
+
+	statusLabel.Text = message
+	statusLabel.TextColor3 = textColor
+	toastFrame.BackgroundColor3 = bgColor
+	toastStroke.Color = accentColor
+	toastBar.BackgroundColor3 = accentColor
+
+	local infoIn = TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	TweenService:Create(toastFrame, infoIn, {BackgroundTransparency = 0.14}):Play()
+	TweenService:Create(toastStroke, infoIn, {Transparency = 0.45}):Play()
+	TweenService:Create(toastBar, infoIn, {BackgroundTransparency = 0}):Play()
+	TweenService:Create(statusLabel, infoIn, {TextTransparency = 0}):Play()
+
+	if duration and duration > 0 then
+		task.delay(duration, function()
+			if toastToken ~= currentToken then return end
+			local infoOut = TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+			TweenService:Create(toastFrame, infoOut, {BackgroundTransparency = 1}):Play()
+			TweenService:Create(toastStroke, infoOut, {Transparency = 1}):Play()
+			TweenService:Create(toastBar, infoOut, {BackgroundTransparency = 1}):Play()
+			TweenService:Create(statusLabel, infoOut, {TextTransparency = 1}):Play()
+		end)
+	end
+end
+
+-- Nút Check Key
+local checkBtn = Instance.new("TextButton")
+checkBtn.Size = UDim2.new(0.5, -34, 0, 48)
+checkBtn.Position = UDim2.new(0, 28, 1, -72)
+checkBtn.BackgroundColor3 = Color3.fromRGB(205, 34, 38)
+checkBtn.Text = "Check Key"
+checkBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+checkBtn.Font = Enum.Font.GothamBold
+checkBtn.TextSize = 14
+checkBtn.AutoButtonColor = false
+checkBtn.Parent = mainFrame
+
+Instance.new("UICorner", checkBtn).CornerRadius = UDim.new(0, 12)
+
+-- Nút Get Key
+local getKeyBtn = Instance.new("TextButton")
+getKeyBtn.Size = UDim2.new(0.5, -34, 0, 48)
+getKeyBtn.Position = UDim2.new(0.5, 6, 1, -72)
+getKeyBtn.BackgroundColor3 = Color3.fromRGB(22, 20, 24)
+getKeyBtn.Text = "Get Key"
+getKeyBtn.TextColor3 = Color3.fromRGB(235, 232, 238)
+getKeyBtn.Font = Enum.Font.GothamBold
+getKeyBtn.TextSize = 14
+getKeyBtn.AutoButtonColor = false
+getKeyBtn.Parent = mainFrame
+
+Instance.new("UICorner", getKeyBtn).CornerRadius = UDim.new(0, 12)
+
+local getStroke = Instance.new("UIStroke")
+getStroke.Thickness = 1
+getStroke.Color = Color3.fromRGB(120, 32, 36)
+getStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+getStroke.Parent = getKeyBtn
+
+checkBtn.MouseEnter:Connect(function()
+	TweenService:Create(checkBtn, TweenInfo.new(0.14), {BackgroundColor3 = Color3.fromRGB(232, 56, 62)}):Play()
+end)
+checkBtn.MouseLeave:Connect(function()
+	TweenService:Create(checkBtn, TweenInfo.new(0.14), {BackgroundColor3 = Color3.fromRGB(205, 34, 38)}):Play()
+end)
+
+getKeyBtn.MouseEnter:Connect(function()
+	TweenService:Create(getKeyBtn, TweenInfo.new(0.14), {BackgroundColor3 = Color3.fromRGB(38, 20, 24)}):Play()
+end)
+getKeyBtn.MouseLeave:Connect(function()
+	TweenService:Create(getKeyBtn, TweenInfo.new(0.14), {BackgroundColor3 = Color3.fromRGB(22, 20, 24)}):Play()
+end)
+
+-- Hiệu ứng mở
+mainFrame.Size = INIT_SIZE
+TweenService:Create(mainFrame, TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+	Size = OPEN_SIZE
+}):Play()
+
+-- Lắc mượt khi sai
+local isShaking = false
+local function smoothShake()
+	if isShaking then return end
+	isShaking = true
+
+	local origin = mainFrame.Position
+	TweenService:Create(inputStroke, TweenInfo.new(0.1), {
+		Color = Color3.fromRGB(255, 65, 65),
+		Thickness = 1.9
+	}):Play()
+
+	local offsets = {11, -9, 7, -5, 3, -2, 0}
+	for _, offset in ipairs(offsets) do
+		local t = TweenService:Create(
+			mainFrame,
+			TweenInfo.new(0.045, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+			{Position = UDim2.new(origin.X.Scale, origin.X.Offset + offset, origin.Y.Scale, origin.Y.Offset)}
+		)
+		t:Play()
+		t.Completed:Wait()
+	end
+
+	TweenService:Create(inputStroke, TweenInfo.new(0.25), {
+		Color = Color3.fromRGB(58, 30, 34),
+		Thickness = 1.15
+	}):Play()
+	isShaking = false
+end
+
+local function proceedWithValidKey(key, shouldSave)
+	if shouldSave then
+		saveVerifiedKey(key)
+	end
+	showToast("success", "Verified. Loading script...", 0)
+	task.wait(0.4)
+
+	local outTween = TweenService:Create(mainFrame, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+		Size = CLOSE_SIZE,
+		BackgroundTransparency = 1
+	})
+	outTween:Play()
+	outTween.Completed:Wait()
+
+	screenGui:Destroy()
+	runMainScript()
+end
+
+getKeyBtn.MouseButton1Click:Connect(function()
+	if typeof(setclipboard) == "function" then
+		setclipboard(GET_KEY_LINK)
+		showToast("info", "Copied get-key link to clipboard.", 2.6)
+	else
+		showToast("info", GET_KEY_LINK, 4)
+	end
+end)
+
+checkBtn.MouseButton1Click:Connect(function()
+	local rawKey = textBox.Text:match("^%s*(.-)%s*$")
+	if not isValidKey(rawKey) then
+		textBox.Text = ""
+		showToast("error", "Invalid key. Cleared input.", 2.8)
+		task.spawn(smoothShake)
+		return
+	end
+
+	proceedWithValidKey(rawKey, true)
+end)
+
+-- Tự động đăng nhập nếu còn key hợp lệ đã lưu (không hiển thị mốc thời gian trên UI)
+task.defer(function()
+	local cachedKey = loadSavedKey()
+	if cachedKey then
+		textBox.Text = cachedKey
+		proceedWithValidKey(cachedKey, false)
+	end
+end)
